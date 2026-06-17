@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>나의 감정 온도계 (Mood Meter)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Square+Round:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <div class="logo" style="display: flex; align-items: center; gap: 10px; position: relative;">나의 감정 온도계 <span>Mood Meter</span> 🌈 <span id="current-class-badge" style="font-size:13px; background:rgba(241,196,15,0.18); color:#f1c40f; padding:3px 10px; border-radius:15px; border:1px solid rgba(241,196,15,0.3); font-weight:800; font-family:'Pretendard', sans-serif;">1반</span>
+    <!-- Character 1: Apeach next to Logo -->
+    <div class="pastel-character char-apeach-logo">
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M 50 15 C 20 15, 10 50, 10 65 C 10 82, 30 90, 50 90 C 70 90, 90 82, 90 65 C 90 50, 80 15, 50 15 Z" fill="#ffb3ba" stroke="#3c1e1e" stroke-width="4"/>
+        <ellipse cx="28" cy="68" rx="8" ry="5" fill="#ff6b8b" opacity="0.6"/>
+        <ellipse cx="72" cy="68" rx="8" ry="5" fill="#ff6b8b" opacity="0.6"/>
+        <circle cx="36" cy="55" r="4.5" fill="#3c1e1e"/>
+        <circle cx="64" cy="55" r="4.5" fill="#3c1e1e"/>
+        <path d="M 44 65 Q 50 72 56 65" stroke="#3c1e1e" stroke-width="4" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="active" onclick="showPage('student')" id="nav-student">학생 선택</button>
+    <button onclick="showPage('dashboard')" id="nav-dashboard">📊 대시보드</button>
+    <button onclick="showPage('student-detail')" id="nav-student-detail">👤 학생 개인 기록</button>
+  </div>
+</nav>
+
+<!-- PAGE: 학생 선택 -->
+<div id="page-student" class="page active">
+  <!-- 학급 선택 및 추가 바 -->
+  <div class="class-selector-bar" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: var(--radius); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <label style="color: rgba(255,255,255,0.6); font-size: 14px; font-weight: 600;">🏫 선택 학급:</label>
+      <select class="detail-select" id="class-select" onchange="changeClass(this.value)" style="padding: 6px 12px; font-size: 14px; margin: 0; min-width: 120px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff;">
+        <option value="">학급 선택</option>
+      </select>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <button class="btn btn-secondary" style="padding: 6px 14px; font-size: 13px;" onclick="openClassModal()">➕ 학급 추가</button>
+    </div>
+  </div>
+
+  <div class="upload-card" style="position: relative;">
+    <!-- Character 2: Ryan peeking from Student Select card -->
+    <div class="pastel-character char-ryan-upload">
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <circle cx="50" cy="50" r="40" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="20" cy="20" r="12" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="20" cy="20" r="6" fill="#fff"/>
+        <circle cx="80" cy="20" r="12" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="80" cy="20" r="6" fill="#fff"/>
+        <rect x="22" y="38" width="16" height="4" rx="2" fill="#3c1e1e"/>
+        <rect x="62" y="38" width="16" height="4" rx="2" fill="#3c1e1e"/>
+        <circle cx="30" cy="48" r="4" fill="#3c1e1e"/>
+        <circle cx="70" cy="48" r="4" fill="#3c1e1e"/>
+        <circle cx="45" cy="58" r="8" fill="#fff" stroke="#3c1e1e" stroke-width="3"/>
+        <circle cx="55" cy="58" r="8" fill="#fff" stroke="#3c1e1e" stroke-width="3"/>
+        <ellipse cx="50" cy="54" rx="4" ry="3" fill="#3c1e1e"/>
+      </svg>
+    </div>
+    <h2>📁 학생 명단 불러오기</h2>
+    <p>번호, 이름, 성별 열이 있는 엑셀(.xlsx / .xls) 파일을 올려주세요.</p>
+    <div style="display:flex; gap:10px; justify-content:center; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+      <label for="excelInput" class="btn btn-primary" style="cursor:pointer; margin-bottom:0;">
+        📂 엑셀 파일 선택
+      </label>
+      <button class="btn btn-secondary" onclick="downloadTemplate()">📋 엑셀 양식 다운받기</button>
+    </div>
+    <input type="file" id="excelInput" accept=".xlsx,.xls" onchange="loadExcel(this)">
+  </div>
+
+  <div id="student-list-area" style="display:none; position: relative;">
+    <!-- Character 3: Choonsik in Student List area -->
+    <div class="pastel-character char-choonsik-list">
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <ellipse cx="50" cy="55" rx="42" ry="35" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4"/>
+        <path d="M 18 30 L 10 10 L 32 24 Z" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M 82 30 L 90 10 L 68 24 Z" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M 18 30 L 10 10 L 32 24 Z" fill="#e7a55a" />
+        <ellipse cx="22" cy="65" rx="6" ry="4" fill="#f87171" opacity="0.7"/>
+        <ellipse cx="78" cy="65" rx="6" ry="4" fill="#f87171" opacity="0.7"/>
+        <circle cx="34" cy="52" r="3.5" fill="#3c1e1e"/>
+        <circle cx="66" cy="52" r="3.5" fill="#3c1e1e"/>
+        <ellipse cx="50" cy="58" rx="3" ry="2" fill="#3c1e1e"/>
+        <path d="M 45 63 Q 50 66 50 60 Q 50 66 55 63" stroke="#3c1e1e" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <line x1="8" y1="56" x2="2" y2="54" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="8" y1="62" x2="1" y2="62" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="92" y1="56" x2="98" y2="54" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="92" y1="62" x2="99" y2="62" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <div class="section-title" style="margin:0;">학생을 선택하면 감정 선택 화면으로 이동합니다</div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <label style="color:rgba(255,255,255,0.4); font-size:12px;">날짜 필터:</label>
+        <input type="date" id="today-date" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); border-radius:6px; color:#fff; padding:5px 8px; font-size:12px;" onchange="renderStudentList()">
+        <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="resetTodayDate()">오늘</button>
+      </div>
+    </div>
+    <div id="student-grid" class="student-grid"></div>
+  </div>
+</div>
+
+<!-- PAGE: 무드 미터 -->
+<div id="page-mood" class="page">
+  <div class="mood-header" style="position: relative;">
+    <!-- Character 4: Ryan on Mood page header -->
+    <div class="pastel-character char-ryan-mood">
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <circle cx="50" cy="50" r="40" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="20" cy="20" r="12" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="20" cy="20" r="6" fill="#fff"/>
+        <circle cx="80" cy="20" r="12" fill="#e9a150" stroke="#3c1e1e" stroke-width="4"/>
+        <circle cx="80" cy="20" r="6" fill="#fff"/>
+        <rect x="22" y="38" width="16" height="4" rx="2" fill="#3c1e1e"/>
+        <rect x="62" y="38" width="16" height="4" rx="2" fill="#3c1e1e"/>
+        <circle cx="30" cy="48" r="4" fill="#3c1e1e"/>
+        <circle cx="70" cy="48" r="4" fill="#3c1e1e"/>
+        <circle cx="45" cy="58" r="8" fill="#fff" stroke="#3c1e1e" stroke-width="3"/>
+        <circle cx="55" cy="58" r="8" fill="#fff" stroke="#3c1e1e" stroke-width="3"/>
+        <ellipse cx="50" cy="54" rx="4" ry="3" fill="#3c1e1e"/>
+      </svg>
+    </div>
+    <h2>오늘 나의 감정은?</h2>
+    <div class="selected-name" id="mood-student-name"></div>
+  </div>
+  <div class="mood-layout">
+    <div class="mood-axis-v"><div>⬆ 높은 에너지</div><div>⬇ 낮은 에너지</div></div>
+    <div class="mood-main">
+      <div class="mood-meter-grid" id="mood-grid"></div>
+      <div class="axis-labels">
+        <span>← 쾌적함 낮음 (Low Pleasantness)</span>
+        <span>쾌적함 높음 (High Pleasantness) →</span>
+      </div>
+    </div>
+  </div>
+  <div class="mood-back-btn">
+    <button class="btn btn-secondary" onclick="showPage('student')">← 학생 선택으로 돌아가기</button>
+  </div>
+</div>
+
+<!-- PAGE: 대시보드 -->
+<div id="page-dashboard" class="page">
+  <div class="dash-header">
+    <h2>📊 학급 감정 대시보드</h2>
+    <div class="dash-actions">
+      <button class="btn btn-primary" onclick="exportExcel()">📊 전체 기록 엑셀 저장</button>
+      <button class="btn btn-secondary" onclick="openReportModal()" style="border-color: #f1c40f; color: #f1c40f;">📋 리포트 이미지 만들기</button>
+      <button class="btn btn-green" onclick="window.print()">🖨️ 인쇄</button>
+      <select id="theme-select" onchange="changeTheme(this.value)" class="detail-select" style="padding: 6px 12px; font-size: 13px; margin: 0; min-width: 120px; font-family:'Pretendard', sans-serif;">
+        <option value="dark">🎨 다크 모드</option>
+        <option value="light">🎨 라이트 모드</option>
+        <option value="pastel">🎨 파스텔 모드</option>
+        <option value="apple">🎨 애플 모드</option>
+      </select>
+      <button class="btn btn-danger" onclick="resetDashboardData()">🗑️ 대시보드 초기화</button>
+    </div>
+  </div>
+
+  <!-- 정서 위기 관심 학생 알림 패널 -->
+  <div id="crisis-alert-panel" style="display:none; background: rgba(231, 76, 60, 0.08); border: 1px solid rgba(231, 76, 60, 0.25); border-radius: var(--radius); padding: 16px; margin-bottom: 20px;">
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+      <span style="font-size: 20px;">🚨</span>
+      <h3 style="color: #e74c3c; font-size: 15px; font-weight: 700; margin: 0; font-family: 'Nanum Square Round', sans-serif;">정서 위기 관심 학생 알림 (3일 연속 부정 감정 감지)</h3>
+    </div>
+    <div id="crisis-student-list" style="display:flex; gap:10px; flex-wrap:wrap;">
+      <!-- 위기 학생 태그들이 JS를 통해 주입됨 -->
+    </div>
+  </div>
+
+  <div class="date-filter">
+    <label>날짜 범위:</label>
+    <input type="date" id="dash-from" onchange="renderDashboard()">
+    <span style="color:rgba(255,255,255,0.4);">~</span>
+    <input type="date" id="dash-to" onchange="renderDashboard()">
+    <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDashToday()">오늘</button>
+    <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDashWeek()">최근 7일</button>
+    <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDashAll()">전체</button>
+  </div>
+
+  <div class="stats-grid" style="position: relative;">
+    <!-- Character 5: Choonsik in Dashboard stats -->
+    <div class="pastel-character char-choonsik-stats">
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <ellipse cx="50" cy="55" rx="42" ry="35" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4"/>
+        <path d="M 18 30 L 10 10 L 32 24 Z" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M 82 30 L 90 10 L 68 24 Z" fill="#fcd34d" stroke="#3c1e1e" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M 18 30 L 10 10 L 32 24 Z" fill="#e7a55a" />
+        <ellipse cx="22" cy="65" rx="6" ry="4" fill="#f87171" opacity="0.7"/>
+        <ellipse cx="78" cy="65" rx="6" ry="4" fill="#f87171" opacity="0.7"/>
+        <circle cx="34" cy="52" r="3.5" fill="#3c1e1e"/>
+        <circle cx="66" cy="52" r="3.5" fill="#3c1e1e"/>
+        <ellipse cx="50" cy="58" rx="3" ry="2" fill="#3c1e1e"/>
+        <path d="M 45 63 Q 50 66 50 60 Q 50 66 55 63" stroke="#3c1e1e" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <line x1="8" y1="56" x2="2" y2="54" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="8" y1="62" x2="1" y2="62" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="92" y1="56" x2="98" y2="54" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+        <line x1="92" y1="62" x2="99" y2="62" stroke="#3c1e1e" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="stat-card red"><div class="val" id="stat-red">0</div><div class="lbl">🔴 빨강 (높은에너지·불쾌)</div></div>
+    <div class="stat-card yellow"><div class="val" id="stat-yellow">0</div><div class="lbl">🟡 노랑 (높은에너지·쾌적)</div></div>
+    <div class="stat-card blue"><div class="val" id="stat-blue">0</div><div class="lbl">🔵 파랑 (낮은에너지·불쾌)</div></div>
+    <div class="stat-card green"><div class="val" id="stat-green">0</div><div class="lbl">🟢 초록 (낮은에너지·쾌적)</div></div>
+  </div>
+
+  <div class="dash-charts">
+    <div class="chart-card">
+      <h3>구역별 분포</h3>
+      <canvas id="chartQuadrant" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>날짜별 추이</h3>
+      <canvas id="chartTrend" height="200"></canvas>
+    </div>
+  </div>
+
+  <div class="chart-card" style="margin-bottom:16px;">
+    <h3>감정별 Top 10</h3>
+    <canvas id="chartTop" height="120"></canvas>
+  </div>
+
+  <div class="section-title">전체 기록</div>
+  <div id="all-records-table"></div>
+</div>
+
+<!-- PAGE: 학생 개인 기록 -->
+<div id="page-student-detail" class="page">
+  <div class="detail-header" style="flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 20px;">
+    <h2>👤 학생 개인 기록</h2>
+    <div class="section-title" style="margin:0;">조회할 학생을 선택해 주세요</div>
+    <div id="detail-student-buttons" class="student-grid" style="width: 100%;"></div>
+  </div>
+  <div id="student-detail-content"></div>
+</div>
+
+<div id="toast">감정이 기록되었어요! 😊</div>
+
+<script src="app.js" defer></script>
+
+<!-- REPORT CARD MODAL -->
+<div id="report-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 10000; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;">
+  <div style="background: #1a1a2e; border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; max-width: 500px; width: 100%; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h3 style="color: #fff; font-size: 18px; font-weight: 700; margin: 0; font-family: 'Nanum Square Round', sans-serif;">📋 학급 감정 리포트 카드 생성</h3>
+      <button onclick="closeReportModal()" style="background: transparent; border: none; color: rgba(255,255,255,0.5); font-size: 20px; cursor: pointer;">&times;</button>
+    </div>
+    <div>
+      <label style="display: block; color: rgba(255,255,255,0.7); font-size: 13px; margin-bottom: 6px;">리포트 기간</label>
+      <select id="report-period" class="detail-select" style="width: 100%; padding: 8px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff;" onchange="updateReportPreviewRange()">
+        <option value="today">오늘 하루</option>
+        <option value="week" selected>최근 7일 (주간)</option>
+        <option value="month">이번 달 (월간)</option>
+        <option value="all">전체 기간</option>
+      </select>
+    </div>
+    <div>
+      <label style="display: block; color: rgba(255,255,255,0.7); font-size: 13px; margin-bottom: 6px;">선택 기간 범위</label>
+      <div id="report-range-text" style="color: #fff; font-size: 14px; font-weight: 600; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08);">
+        YYYY-MM-DD ~ YYYY-MM-DD
+      </div>
+    </div>
+    <div>
+      <label style="display: block; color: rgba(255,255,255,0.7); font-size: 13px; margin-bottom: 6px;">교사 피드백 / 상담 코멘트</label>
+      <textarea id="report-comment" style="width: 100%; height: 120px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; padding: 10px; font-size: 13px; line-height: 1.5; resize: none; font-family: inherit;" placeholder="학부모 또는 학교 차원의 상담용 피드백 코멘트를 입력해 주세요. (예: 이번 주 우리 반 학생들은 대체로 활기차고 긍정적인 모습을 보였습니다...)"></textarea>
+    </div>
+    <div style="display: flex; gap: 8px; margin-top: 8px;">
+      <button class="btn btn-primary" onclick="generateAndDownloadReportCard()" style="flex: 1; justify-content: center; padding: 12px; font-size: 14px;">💾 이미지 저장 및 다운로드</button>
+      <button class="btn btn-secondary" onclick="closeReportModal()" style="padding: 12px 18px; font-size: 14px;">취소</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD CLASS MODAL -->
+<div id="class-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 10001; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;">
+  <div style="background: #1a1a2e; border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; max-width: 400px; width: 100%; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h3 style="color: #fff; font-size: 18px; font-weight: 700; margin: 0; font-family: 'Nanum Square Round', sans-serif;">🏫 새 학급 추가</h3>
+      <button onclick="closeClassModal()" style="background: transparent; border: none; color: rgba(255,255,255,0.5); font-size: 20px; cursor: pointer;">&times;</button>
+    </div>
+    <div style="display: flex; gap: 12px;">
+      <div style="flex: 1;">
+        <label style="display: block; color: rgba(255,255,255,0.7); font-size: 13px; margin-bottom: 6px;">학년</label>
+        <input type="number" id="class-modal-grade" placeholder="예: 5" style="width: 100%; padding: 8px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 14px;">
+      </div>
+      <div style="flex: 1;">
+        <label style="display: block; color: rgba(255,255,255,0.7); font-size: 13px; margin-bottom: 6px;">반</label>
+        <input type="number" id="class-modal-num" placeholder="예: 5" style="width: 100%; padding: 8px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 14px;">
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; margin-top: 8px;">
+      <button class="btn btn-primary" onclick="submitAddClass()" style="flex: 1; justify-content: center; padding: 12px; font-size: 14px;">추가</button>
+      <button class="btn btn-secondary" onclick="closeClassModal()" style="padding: 12px 18px; font-size: 14px;">취소</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
