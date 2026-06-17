@@ -1141,10 +1141,10 @@ function generateGuidanceReport(name, filteredRecs) {
     </div>
     
     <div class="guidance-summary-box q-${dominant}">
-      <div style="font-size: 15px; font-weight: 800; color: ${profile.color}; margin-bottom: 6px; font-family:'Nanum Square Round', sans-serif;">
+      <div style="font-size: 17px; font-weight: 800; color: ${profile.color}; margin-bottom: 6px; font-family:'Nanum Square Round', sans-serif;">
         정서 특징: ${profile.label}
       </div>
-      <div style="font-size: 13px; line-height: 1.5; color: inherit;">
+      <div style="font-size: 15px; line-height: 1.5; color: inherit;">
         ${profile.summary}
       </div>
     </div>
@@ -1841,4 +1841,152 @@ function submitAddClass() {
     console.error("학급 추가 API 에러:", err);
     alert("학급 추가 과정에서 네트워크 오류가 발생했습니다.");
   });
+}
+
+// ── CUMULATIVE DATA SAVE / LOAD ──
+function exportAccumulatedData() {
+  if (!currentClass) {
+    alert("학급이 선택되지 않았습니다.");
+    return;
+  }
+  
+  if (records.length === 0) {
+    alert("저장할 누적 정서 데이터가 없습니다.");
+    return;
+  }
+  
+  const rows = [['ID', '날짜', '시간', '학번/번호', '이름', '성별', '구역', '감정(한국어)', '감정(영어)']];
+  const sortedRecords = [...records].sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  
+  sortedRecords.forEach(r => {
+    rows.push([
+      r.id,
+      r.date,
+      r.time,
+      r.studentNum,
+      r.name,
+      r.gender,
+      Q_LABELS[r.quadrant] || r.quadrant,
+      r.kr,
+      r.en
+    ]);
+  });
+  
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  
+  ws['!cols'] = [
+    {wch: 18}, // ID
+    {wch: 15}, // 날짜
+    {wch: 12}, // 시간
+    {wch: 12}, // 번호
+    {wch: 12}, // 이름
+    {wch: 10}, // 성별
+    {wch: 12}, // 구역
+    {wch: 22}, // 감정(한국어)
+    {wch: 22}  // 감정(영어)
+  ];
+  
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, currentClass + '_누적데이터');
+  
+  const fileName = `나의감정온도계_누적데이터_${currentClass}_${dateStr(new Date())}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+  showToastMsg("전체 학생의 누적 데이터가 엑셀로 저장되었습니다! 💾", "#2ecc71");
+}
+
+function importAccumulatedExcel(input) {
+  if (!currentClass) {
+    alert("학급이 선택되지 않았습니다.");
+    input.value = "";
+    return;
+  }
+  
+  const file = input.files[0]; if(!file) return;
+  const reader = new FileReader();
+  
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(ws);
+      
+      if (data.length === 0) {
+        alert("엑셀 파일에 데이터가 존재하지 않습니다.");
+        return;
+      }
+      
+      const importedRecords = data.map((row, index) => {
+        const getVal = (possibleKeys) => {
+          for (let key of possibleKeys) {
+            if (row[key] !== undefined) return String(row[key]).trim();
+          }
+          return "";
+        };
+        
+        const idVal = getVal(['ID', 'id', 'Id']);
+        const dateVal = getVal(['날짜', 'date', 'Date']);
+        const timeVal = getVal(['시간', 'time', 'Time']);
+        const numVal = getVal(['번호', '학번/번호', '학번', 'studentNum', 'Number']);
+        const nameVal = getVal(['이름', 'name', 'Name']);
+        const genderVal = getVal(['성별', 'gender', 'Gender']);
+        const quadValRaw = getVal(['구역', 'quadrant', 'Quadrant']);
+        const krVal = getVal(['감정(한국어)', '감정', 'kr', 'Korean']);
+        const enVal = getVal(['감정(영어)', 'en', 'English']);
+        
+        let quadrant = 'green';
+        const qLower = quadValRaw.toLowerCase();
+        if (qLower.includes('red') || qLower.includes('빨강')) quadrant = 'red';
+        else if (qLower.includes('yellow') || qLower.includes('노랑')) quadrant = 'yellow';
+        else if (qLower.includes('blue') || qLower.includes('파랑')) quadrant = 'blue';
+        else if (qLower.includes('green') || qLower.includes('초록')) quadrant = 'green';
+        
+        return {
+          id: idVal ? Number(idVal) : Date.now() + index,
+          date: normalizeDateStr(dateVal),
+          time: normalizeTimeStr(timeVal),
+          studentNum: numVal,
+          name: nameVal,
+          gender: genderVal,
+          quadrant: quadrant,
+          kr: krVal,
+          en: enVal
+        };
+      }).filter(r => r.name);
+      
+      if (importedRecords.length === 0) {
+        alert("가져올 수 있는 정서 레코드 데이터가 존재하지 않습니다. 헤더명을 확인해 주세요.");
+        return;
+      }
+      
+      if (confirm(`불러온 ${importedRecords.length}개의 기록을 현재 학급(${currentClass}) 데이터로 적용할까요?\n(중복되지 않는 새 레코드만 병합 및 서버 연동이 진행됩니다.)`)) {
+        const existingIds = new Set(records.map(r => Number(r.id)));
+        const newRecords = importedRecords.filter(r => !existingIds.has(Number(r.id)));
+        
+        if (newRecords.length === 0) {
+          showToastMsg("새롭게 추가할 누적 기록이 없습니다. (모든 데이터 중복)", "#e67e22");
+          return;
+        }
+        
+        records = [...records, ...newRecords];
+        pendingRecords = [...pendingRecords, ...newRecords];
+        
+        saveLocal();
+        showToastMsg(`${newRecords.length}개의 새로운 기록이 누적 데이터에 성공적으로 병합되었습니다!`, "#2ecc71");
+        
+        if (document.getElementById('page-dashboard').classList.contains('active')) {
+          renderDashboard();
+        }
+        if (document.getElementById('page-student-detail').classList.contains('active')) {
+          renderStudentDetail();
+        }
+        
+        retryPendingRecords();
+      }
+    } catch (err) {
+      alert("엑셀 불러오기 파싱 중 오류가 발생했습니다: " + err.message);
+    }
+  };
+  
+  reader.readAsArrayBuffer(file);
+  input.value = "";
 }

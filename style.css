@@ -937,7 +937,7 @@
     margin-bottom: 16px;
   }
   .guidance-report-title {
-    font-size: 16px;
+    font-size: 19px;
     font-weight: 800;
     color: #fff;
     font-family: 'Nanum Square Round', sans-serif;
@@ -971,7 +971,7 @@
     border: 1px solid rgba(255,255,255,0.05);
   }
   .guidance-section h4 {
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 700;
     color: #fff;
     margin-bottom: 10px;
@@ -986,7 +986,7 @@
     margin: 0;
   }
   .guidance-section li {
-    font-size: 12.5px;
+    font-size: 14px;
     color: rgba(255, 255, 255, 0.75);
     line-height: 1.6;
     margin-bottom: 8px;
@@ -1123,4 +1123,66 @@
     .guidance-section h4, .guidance-section li {
       color: #000 !important;
     }
+  }
+
+  /* ── DATA SAVE / LOAD BUTTONS ── */
+  nav button.btn-save-data {
+    border-color: #2ecc71;
+    color: #2ecc71;
+  }
+  nav button.btn-save-data:hover {
+    background: rgba(46, 204, 113, 0.15);
+  }
+  
+  nav button.btn-load-data {
+    border-color: #3498db;
+    color: #3498db;
+  }
+  nav button.btn-load-data:hover {
+    background: rgba(52, 152, 219, 0.15);
+  }
+
+  /* Theme adjustments */
+  body.theme-light nav button.btn-save-data {
+    border-color: #2ecc71;
+    color: #27ae60;
+  }
+  body.theme-light nav button.btn-save-data:hover {
+    background: rgba(46, 204, 113, 0.1);
+  }
+  body.theme-light nav button.btn-load-data {
+    border-color: #3498db;
+    color: #2980b9;
+  }
+  body.theme-light nav button.btn-load-data:hover {
+    background: rgba(52, 152, 219, 0.1);
+  }
+
+  body.theme-pastel nav button.btn-save-data,
+  body.theme-pastel nav button.btn-load-data {
+    border-color: #3c1e1e;
+    color: #3c1e1e;
+  }
+  body.theme-pastel nav button.btn-save-data:hover {
+    background: #e6fcf5;
+  }
+  body.theme-pastel nav button.btn-load-data:hover {
+    background: #e7f5ff;
+  }
+
+  body.theme-apple nav button.btn-save-data {
+    color: #34c759;
+    background: rgba(52, 199, 89, 0.08);
+    border: none;
+  }
+  body.theme-apple nav button.btn-save-data:hover {
+    background: rgba(52, 199, 89, 0.15);
+  }
+  body.theme-apple nav button.btn-load-data {
+    color: #0071e3;
+    background: rgba(0, 113, 227, 0.08);
+    border: none;
+  }
+  body.theme-apple nav button.btn-load-data:hover {
+    background: rgba(0, 113, 227, 0.15);
   }
