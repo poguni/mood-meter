@@ -54,6 +54,7 @@ let pendingRecords = []; // 서버 전송 대기 중인 레코드들
 let selectedStudent = null;
 let selectedDetailStudentName = null;
 let chartQ = null, chartT = null, chartTop = null;
+let chartStudentQInstance = null;
 let currentClass = "";
 let classes = [];
 
@@ -790,6 +791,8 @@ function renderStudentDetail(name) {
     const el = document.getElementById('student-detail-content');
     if (!name) { el.innerHTML = '<div class="empty-state">조회할 학생을 선택해 주세요.</div>'; return; }
     
+    selectedDetailStudentName = name;
+    
     const recs = records.filter(r=>r.name===name).sort((a,b)=>b.id-a.id);
     if(!recs.length) { el.innerHTML='<div class="empty-state">기록이 없습니다.</div>'; return; }
     
@@ -802,46 +805,371 @@ function renderStudentDetail(name) {
       </div>
     ` : '';
 
-    const cnt = {red:0,yellow:0,blue:0,green:0};
-    recs.forEach(r=>cnt[r.quadrant]++);
     el.innerHTML = `
       ${crisisBanner}
-      <div class="stats-grid" style="margin-bottom:16px;">
-        <div class="stat-card red"><div class="val">${cnt.red}</div><div class="lbl">빨강</div></div>
-        <div class="stat-card yellow"><div class="val">${cnt.yellow}</div><div class="lbl">노랑</div></div>
-        <div class="stat-card blue"><div class="val">${cnt.blue}</div><div class="lbl">파랑</div></div>
-        <div class="stat-card green"><div class="val">${cnt.green}</div><div class="lbl">초록</div></div>
+      <!-- Date Filter for Student Detail -->
+      <div class="date-filter class-selector-bar" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: var(--radius); padding: 12px 20px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
+        <label style="color: rgba(255,255,255,0.6); font-size: 13px; font-weight: 600;">📅 조회 기간:</label>
+        <input type="date" id="detail-from" onchange="filterStudentDetail()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 5px 8px; font-size: 12px;">
+        <span style="color:rgba(255,255,255,0.4);">~</span>
+        <input type="date" id="detail-to" onchange="filterStudentDetail()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 5px 8px; font-size: 12px;">
+        <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px; margin-left: 8px;" onclick="setDetailPeriod('today')">오늘</button>
+        <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDetailPeriod('week')">최근 7일</button>
+        <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDetailPeriod('month')">최근 30일</button>
+        <button class="btn btn-secondary" style="padding:5px 12px; font-size:12px;" onclick="setDetailPeriod('all')">전체</button>
       </div>
-      <div class="chart-card" style="margin-bottom:16px;"><h3>${name} 학생 구역별 분포</h3><canvas id="chartStudentQ" height="160"></canvas></div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div class="section-title" style="margin:0;">${name} 학생 전체 기록 (${recs.length}건)</div>
-        <div style="display:flex; gap:8px;">
+
+      <!-- Stats Grid -->
+      <div class="stats-grid" id="detail-stats-grid" style="margin-bottom:16px;"></div>
+
+      <!-- Chart Card -->
+      <div class="chart-card" style="margin-bottom:16px;">
+        <h3>${name} 학생 구역별 분포</h3>
+        <canvas id="chartStudentQ" height="160"></canvas>
+      </div>
+
+      <!-- Counseling Guidance Report Card -->
+      <div class="guidance-report-card" id="detail-guidance-card"></div>
+
+      <!-- Actions and Records Table -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+        <div class="section-title" id="detail-table-title" style="margin:0;">${name} 학생 기록</div>
+        <div style="display:flex; gap:8px;" id="detail-actions-area">
           <button class="btn btn-green" style="padding:6px 14px; font-size:12px;" onclick="window.print()">🖨️ 인쇄</button>
           <button class="btn btn-primary" style="padding:6px 14px; font-size:12px;" onclick="exportStudentExcel('${name}')">📊 엑셀 저장</button>
           <button class="btn btn-danger" style="padding:6px 14px; font-size:12px;" onclick="deleteStudentRecords('${name}')">🗑️ 기록 삭제</button>
         </div>
       </div>
-      <table><thead><tr><th>날짜</th><th>시간</th><th>감정</th><th>구역</th></tr></thead>
-      <tbody>${recs.map(r=>`<tr><td>${r.date}</td><td>${r.time}</td><td>${r.kr} (${r.en})</td><td><span class="badge badge-${r.quadrant}">${Q_LABELS[r.quadrant]}</span></td></tr>`).join('')}</tbody></table>
+      <div id="detail-table-area"></div>
     `;
-    setTimeout(() => {
-      const ctx = document.getElementById('chartStudentQ')?.getContext('2d');
-      const themeSettings = getChartThemeSettings();
-      if(ctx) {
-        try {
-          new Chart(ctx, {
-            type:'bar',
-            data:{ labels:recs.map(r=>r.date+' '+r.time.slice(0,5)), datasets:[{ data:recs.map(r=>({red:1,yellow:2,blue:3,green:4}[r.quadrant])), backgroundColor:recs.map(r=>Q_COLORS[r.quadrant]), borderRadius:4 }] },
-            options:{ plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:themeSettings.textColor,font:{size:9},maxRotation:45},grid:{color:themeSettings.gridColor}}, y:{display:false} } }
-          });
-        } catch(e) {
-          console.error("chartStudentQ creation error:", e);
+
+    // Apply theme settings for date inputs if Apple or Light theme
+    const isLight = document.body.classList.contains('theme-light');
+    const isApple = document.body.classList.contains('theme-apple');
+    const isPastel = document.body.classList.contains('theme-pastel');
+    if (isLight || isApple || isPastel) {
+      const inputs = [document.getElementById('detail-from'), document.getElementById('detail-to')];
+      inputs.forEach(inp => {
+        if (inp) {
+          if (isLight) {
+            inp.style.background = '#ffffff';
+            inp.style.border = '1px solid #cbd5e1';
+            inp.style.color = '#1e293b';
+          } else if (isPastel) {
+            inp.style.background = '#ffffff';
+            inp.style.border = '2px solid #3c1e1e';
+            inp.style.borderRadius = '10px';
+            inp.style.color = '#3c1e1e';
+          } else if (isApple) {
+            inp.style.background = '#e8e8ed';
+            inp.style.border = 'none';
+            inp.style.color = '#1d1d1f';
+            inp.style.borderRadius = '8px';
+          }
         }
-      }
-    }, 50);
+      });
+    }
+
+    setDetailPeriod('all');
+
   } catch (error) {
     alert("개별 기록 조회 중 오류 발생: " + error.message);
   }
+}
+
+function setDetailPeriod(period) {
+  const today = new Date();
+  let fromDate = "";
+  let toDate = dateStr(today);
+  
+  if (period === 'today') {
+    fromDate = dateStr(today);
+  } else if (period === 'week') {
+    const d = new Date(today);
+    d.setDate(d.getDate() - 6);
+    fromDate = dateStr(d);
+  } else if (period === 'month') {
+    const d = new Date(today);
+    d.setDate(d.getDate() - 29);
+    fromDate = dateStr(d);
+  } else {
+    fromDate = ""; // All
+    toDate = "";
+  }
+  
+  const detailFromInput = document.getElementById('detail-from');
+  const detailToInput = document.getElementById('detail-to');
+  if (detailFromInput) detailFromInput.value = fromDate;
+  if (detailToInput) detailToInput.value = toDate;
+  
+  filterStudentDetail();
+}
+
+function filterStudentDetail() {
+  const name = selectedDetailStudentName;
+  if (!name) return;
+  
+  const fromInput = document.getElementById('detail-from');
+  const toInput = document.getElementById('detail-to');
+  const from = fromInput ? fromInput.value : "";
+  const to = toInput ? toInput.value : "";
+  
+  const recs = records.filter(r => r.name === name);
+  const filteredRecs = recs.filter(r => (!from || r.date >= from) && (!to || r.date <= to)).sort((a,b)=>b.id-a.id);
+  
+  // 1. Update stats grid
+  const cnt = {red:0,yellow:0,blue:0,green:0};
+  filteredRecs.forEach(r=>cnt[r.quadrant]++);
+  
+  const statsGrid = document.getElementById('detail-stats-grid');
+  if (statsGrid) {
+    statsGrid.innerHTML = `
+      <div class="stat-card red"><div class="val">${cnt.red}</div><div class="lbl">빨강</div></div>
+      <div class="stat-card yellow"><div class="val">${cnt.yellow}</div><div class="lbl">노랑</div></div>
+      <div class="stat-card blue"><div class="val">${cnt.blue}</div><div class="lbl">파랑</div></div>
+      <div class="stat-card green"><div class="val">${cnt.green}</div><div class="lbl">초록</div></div>
+    `;
+  }
+  
+  // 2. Redraw chart
+  if (chartStudentQInstance && typeof chartStudentQInstance.destroy === 'function') {
+    try { chartStudentQInstance.destroy(); } catch(e) {}
+    chartStudentQInstance = null;
+  }
+  
+  const ctx = document.getElementById('chartStudentQ')?.getContext('2d');
+  const themeSettings = getChartThemeSettings();
+  if (ctx && filteredRecs.length > 0) {
+    try {
+      chartStudentQInstance = new Chart(ctx, {
+        type:'bar',
+        data:{ 
+          labels:filteredRecs.map(r=>r.date+' '+r.time.slice(0,5)), 
+          datasets:[{ 
+            data:filteredRecs.map(r=>({red:1,yellow:2,blue:3,green:4}[r.quadrant])), 
+            backgroundColor:filteredRecs.map(r=>Q_COLORS[r.quadrant]), 
+            borderRadius:4 
+          }] 
+        },
+        options:{ 
+          plugins:{legend:{display:false}}, 
+          scales:{ 
+            x:{ticks:{color:themeSettings.textColor,font:{size:9},maxRotation:45},grid:{color:themeSettings.gridColor}}, 
+            y:{display:false} 
+          } 
+        }
+      });
+    } catch(e) {
+      console.error("chartStudentQ creation error:", e);
+    }
+  }
+  
+  // 3. Render Guidance Report
+  const guidanceCard = document.getElementById('detail-guidance-card');
+  if (guidanceCard) {
+    guidanceCard.innerHTML = generateGuidanceReport(name, filteredRecs);
+  }
+  
+  // 4. Update title and records table
+  const tableTitle = document.getElementById('detail-table-title');
+  if (tableTitle) {
+    tableTitle.textContent = `${name} 학생 기록 (${filteredRecs.length}건)`;
+  }
+  
+  const tableArea = document.getElementById('detail-table-area');
+  if (tableArea) {
+    if (filteredRecs.length === 0) {
+      tableArea.innerHTML = '<div class="empty-state" style="padding: 20px;">선택한 기간 동안 기록이 없습니다.</div>';
+    } else {
+      tableArea.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>날짜</th>
+              <th>시간</th>
+              <th>감정</th>
+              <th>구역</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredRecs.map(r=>`<tr><td>${r.date}</td><td>${r.time}</td><td>${r.kr} (${r.en})</td><td><span class="badge badge-${r.quadrant}">${Q_LABELS[r.quadrant]}</span></td></tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+  }
+}
+
+function generateGuidanceReport(name, filteredRecs) {
+  const cnt = { red: 0, yellow: 0, blue: 0, green: 0 };
+  filteredRecs.forEach(r => cnt[r.quadrant]++);
+  const total = filteredRecs.length;
+  
+  if (total === 0) {
+    return `
+      <div class="empty-state" style="padding: 20px;">선택한 기간 동안 기록된 감정 데이터가 없어 보고서를 생성할 수 없습니다.</div>
+    `;
+  }
+  
+  const redPct = Math.round((cnt.red / total) * 100);
+  const yellowPct = Math.round((cnt.yellow / total) * 100);
+  const bluePct = Math.round((cnt.blue / total) * 100);
+  const greenPct = Math.round((cnt.green / total) * 100);
+  
+  let dominant = 'green';
+  let maxCount = cnt.green;
+  
+  ['red', 'yellow', 'blue'].forEach(q => {
+    if (cnt[q] > maxCount) {
+      maxCount = cnt[q];
+      dominant = q;
+    }
+  });
+  
+  let isMixed = false;
+  const sortedCounts = Object.values(cnt).sort((a,b)=>b-a);
+  if (sortedCounts[0] === sortedCounts[1] || (sortedCounts[0] / total) < 0.35) {
+    isMixed = true;
+    dominant = 'mixed';
+  }
+  
+  const profiles = {
+    red: {
+      color: '#e74c3c',
+      label: '빨강 구역 우세형 (스트레스·분노·불안·초조)',
+      summary: `주로 높은 에너지와 불쾌 정서(스트레스, 분노, 불안 등)를 많이 경험하고 있습니다. 심리적으로 긴장도가 높고 외부 자극에 예민하게 반응할 수 있는 상태입니다.`,
+      observation: [
+        '사소한 지적이나 친구 간 의견 대립에 예민하거나 공격적으로 반응할 수 있습니다.',
+        '주의 집중이 흩어지고 충동적인 언행(불쑥 말하기, 감정 폭발)을 보일 수 있습니다.',
+        '예상치 못한 규칙이나 환경 변화에 대해 과도한 당황과 불안감을 표출할 수 있습니다.'
+      ],
+      teacher: [
+        '<strong>감정 안정 공간 제공:</strong> 감정이 고조되었을 때 즉시 훈육하기보다는 잠시 물을 마시러 가게 하거나 교실 내 조용한 곳에서 스스로 감정을 가라앉힐 수 있는 시간(Time-out)을 제공해 주세요.',
+        '<strong>1대1 수용적 대화:</strong> 대화 시 잘잘못을 바로 따지기보다 "지금 화가 많이 난 것 같구나" 하며 감정을 먼저 수용해 준 뒤, 차분해졌을 때 행동 지도를 진행해 주세요.',
+        '<strong>학급 차원의 긴장 완화:</strong> 긴장과 스트레스를 해소하기 위해 학급 전체가 함께할 수 있는 가벼운 심호흡이나 스트레칭을 정기적으로 실시하는 것이 도움이 됩니다.'
+      ],
+      parent: [
+        '<strong>신체적 휴식과 수면 확보:</strong> 누적된 피로가 감정적 폭발로 이어지기 쉬우므로 양질의 수면과 균형 잡힌 식사 환경을 만들어 주세요.',
+        '<strong>비심판적 경청:</strong> 아이가 학교생활의 스트레스나 불만을 털어놓을 때 다그치거나 섣불리 훈계하지 마시고, 끝까지 속마음을 듣고 공감해 주는 자세가 필요합니다.',
+        '<strong>말을 통한 표현 훈련:</strong> 화가 날 때 신체적 리액션이나 소리를 지르는 대신 "지금 스트레스 지수가 너무 높아서 힘들어요"라고 말로 조근조근 표현하는 연습을 함께해 주세요.'
+      ]
+    },
+    yellow: {
+      color: '#f39c12',
+      label: '노랑 구역 우세형 (활기참·기쁨·자신감)',
+      summary: `높은 에너지와 유쾌 정서(기쁨, 활기참, 자신감 등)를 높은 빈도로 보이고 있습니다. 전반적으로 활력이 넘치고 긍정적인 정서 상태를 유지하고 있습니다.`,
+      observation: [
+        '학급 활동에 자발적이고 주도적으로 임하며 수업 분위기를 밝게 만듭니다.',
+        '에너지가 넘치는 나머지 때로 다소 산만하거나 지나치게 장난스러운 모습을 보일 수 있습니다.',
+        '자신의 기분이 너무 좋은 상태에서 상대적으로 주변 친구들의 침체된 감정을 읽지 못하는 경우가 있습니다.'
+      ],
+      teacher: [
+        '<strong>건설적 에너지 승화:</strong> 학급 도우미, 칭찬 릴레이 리더, 모둠 활동 리더 등 긍정적 에너지를 생산적으로 쏟을 수 있는 역할을 부여해 주세요.',
+        '<strong>조율과 배려 피드백:</strong> 기분이 고조되었을 때 주변 친구들의 반응과 수업 진행 상태를 살필 수 있도록 지도하며, 타인의 정서에 공감하는 기회를 유도해 주세요.',
+        '<strong>지속적 성취 격려:</strong> 아이의 밝고 적극적인 시도들을 격려함으로써 학급의 정서적 활력소 역할을 안정적으로 수행할 수 있게 지지합니다.'
+      ],
+      parent: [
+        '<strong>적극적인 정서 공감:</strong> 아이가 학교에서 겪은 재미있고 기쁜 일을 말할 때 함께 웃으며 아낌없이 호응해 주세요.',
+        '<strong>규칙 준수와 경계 인지:</strong> 유쾌함 속에서도 약속과 안전 규칙을 준수하고, 장난과 배려 사이의 경계를 명확하게 배울 수 있도록 대화해 주세요.',
+        '<strong>차분한 몰입 시간 마련:</strong> 넘치는 에너지를 고르게 분산시키고 집중력을 기를 수 있도록 조용히 책을 읽거나 차분하게 취미 활동을 하는 시간을 가정에서 가져봅니다.'
+      ]
+    },
+    blue: {
+      color: '#3498db',
+      label: '파랑 구역 우세형 (우울·피로·무기력·슬픔)',
+      summary: `주로 낮은 에너지와 불쾌 정서(피로, 우울, 무기력, 슬픔 등)를 자주 경험하고 있습니다. 정서적인 피로 누적이나 자존감 및 학업 동기 저하 상태일 수 있습니다.`,
+      observation: [
+        '학급이나 수업 활동 참여에 활기가 부족하고 쉽게 피로를 호소하거나 엎드려 있습니다.',
+        '발표를 주저하고 대답 소리가 작아지는 등 전반적으로 소극적이고 기가 죽어 보일 수 있습니다.',
+        '또래 집단과의 어울림을 피하고 홀로 고립되어 지내는 모습이 자주 관찰될 수 있습니다.'
+      ],
+      teacher: [
+        '<strong>작은 성공 경험 제공:</strong> "선생님 교재 좀 들어줄래?", "칠판 정리를 도와줘서 고마워" 등 즉각 수행 가능하고 성공할 수 있는 역할을 주어 소속감과 성취감을 보강해 줍니다.',
+        '<strong>소외감 방지와 관심 표명:</strong> 눈이 마주칠 때 부드럽게 웃어주시거나 사소한 긍정적 변화(안경, 양말 등)를 언급하며 늘 지켜보고 지지하고 있음을 전달해 주세요.',
+        '<strong>점진적인 활동 유도:</strong> 발표나 강도 높은 협동 활동을 강요하기보다, 가벼운 대화와 소규모 모둠 내 보조 역할부터 조심스럽게 시작하도록 지원합니다.'
+      ],
+      parent: [
+        '<strong>신체 건강 상태 점검:</strong> 식사량이 갑자기 줄었거나, 늦은 밤까지 스마트폰을 보며 수면 패턴이 흐트러지지 않았는지 확인해 정서 안정의 기초를 마련해 주세요.',
+        '<strong>조건 없는 지지와 신뢰:</strong> 학업 결과에 연연하기보다 "네가 힘들어할 때 언제든 엄마 아빠에게 와서 쉴 수 있어"라는 전폭적인 수용을 통해 심리적 회복탄력성을 높여 주세요.',
+        '<strong>소박한 야외 동반 활동:</strong> 억지로 무언가를 해내려 하기보다 자녀와 가벼운 동네 산책(하루 15분 이상 햇빛 받기)이나 맛있는 간식을 함께 먹는 등의 일상 밀착형 치유를 시도해 주세요.'
+      ]
+    },
+    green: {
+      color: '#2ecc71',
+      label: '초록 구역 우세형 (안정·평온·차분함)',
+      summary: `주로 낮은 에너지와 유쾌 정서(차분함, 평온함, 만족 등)가 우세합니다. 마음이 안정되어 있으며 학업 및 학급 공동체 생활에 평화롭게 몰입하기 좋은 정서적 토양을 갖추고 있습니다.`,
+      observation: [
+        '수업 시간 동안 차분하고 진지한 집중과 경청의 자세를 보입니다.',
+        '교우 관계에서 갈등 상황이 발생해도 감정적으로 휩쓸리지 않고 차분하게 문제를 조정하려 노력합니다.',
+        '학급의 소동 속에서도 평온함을 잃지 않으며 주변 친구들에게 은연중에 심리적 안정감을 제공합니다.'
+      ],
+      teacher: [
+        '<strong>차분한 학습 몰입 환경 제공:</strong> 학구적인 지적 탐구나 자기 주도적 학습, 편안한 독서 등을 진행할 수 있는 물리적/정서적 여건을 지켜봐 줍니다.',
+        '<strong>성실함에 대한 피드백:</strong> 정서적 충돌이나 문제가 드러나지 않아 방치되기 쉽습니다. "묵묵히 네 자리를 지키며 친구들을 챙겨줘서 정말 고맙다"와 같이 개별적인 지지와 가치 인정을 정기적으로 전달해 주세요.'
+      ],
+      parent: [
+        '<strong>가정 내 평온한 루틴 유지:</strong> 가정 내에서도 너무 조급하거나 재촉하는 분위기 대신, 마음을 차분히 정리할 수 있는 평화로운 대화 시간을 가져 보세요.',
+        '<strong>내면 고민의 미세 관찰:</strong> 겉보기엔 늘 괜찮아 보여서 혼자서 고민을 삭히고 있을 가능성도 있습니다. 부드러운 분위기 속에서 "요즘 고민이나 혼자서 품고 있는 마음 얘기는 없니?" 하고 마음을 조용히 열어 주는 기회를 갖는 것이 좋습니다.'
+      ]
+    },
+    mixed: {
+      color: '#f1c40f',
+      label: '복합 정서형 (유연한 감정 상태·기분 변화 존재)',
+      summary: `특정 한 가지 감정 구역에 고착되지 않고 빨강, 노랑, 파랑, 초록의 다양한 스펙트럼이 고르게 관찰됩니다. 대체로 일상의 자극에 능동적으로 반응하는 건강한 정서 회복 능력이 있으나 상황에 따른 기분 변화(무드 스윙)가 동반될 수 있습니다.`,
+      observation: [
+        '학급 상황이나 시간대(요일, 교시 등)에 따라 감정 상태가 역동적으로 변화합니다.',
+        '기분이 좋을 때와 피로할 때 교실에서 나타나는 리액션과 상호작용 강도의 편차가 뚜렷할 수 있습니다.',
+        '대체로 큰 문제 없이 지내지만 스스로의 정서 조절 한계를 넘어설 때 과도기적인 정서 요동을 겪을 수 있습니다.'
+      ],
+      teacher: [
+        '<strong>감정 흐름 모니터링:</strong> 기분이 나빠지거나 급격히 무기력해지는 특정한 학급 자극이나 시간대가 있는지 꼼꼼히 관찰하여 대처할 수 있도록 도와주세요.',
+        '<strong>정서 조절 인지 돕기:</strong> 아이에게 "오늘 네 감정 온도계는 어떤 상태인 것 같니?"라고 물어보고, 자신의 감정을 한 걸음 뒤에서 객관화하여 조절할 수 있도록 대화로 피드백을 주세요.'
+      ],
+      parent: [
+        '<strong>생활 리듬의 일정성 제공:</strong> 정서가 수시로 흔들리지 않도록 일정한 시간대의 식사, 규칙적인 취침 및 기상 습관을 다져 주어 내적 항상성을 키워 줍니다.',
+        '<strong>단단한 부모의 태도:</strong> 자녀의 감정적 널뛰기에 부모가 일희일비하여 맞대응하지 않고, 자녀의 감정 기복을 단단하게 다독여 주는 정서적 닻(Anchor) 역할을 해 주어야 합니다.'
+      ]
+    }
+  };
+  
+  const profile = profiles[dominant];
+  
+  return `
+    <div class="guidance-report-header">
+      <div class="guidance-report-title">📋 ${name} 학생 개인별 생활지도 및 상담 보고서</div>
+      <div class="guidance-report-meta">분석 데이터 수: <strong>${total}건</strong></div>
+    </div>
+    
+    <div class="guidance-summary-box q-${dominant}">
+      <div style="font-size: 15px; font-weight: 800; color: ${profile.color}; margin-bottom: 6px; font-family:'Nanum Square Round', sans-serif;">
+        정서 특징: ${profile.label}
+      </div>
+      <div style="font-size: 13px; line-height: 1.5; color: inherit;">
+        ${profile.summary}
+      </div>
+    </div>
+    
+    <div class="guidance-sections">
+      <div class="guidance-section">
+        <h4>👁️ 학급 생활 관찰 포인트</h4>
+        <ul>
+          ${profile.observation.map(li => `<li>${li}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="guidance-section">
+        <h4>🏫 교사용 지도 방안 (학교)</h4>
+        <ul>
+          ${profile.teacher.map(li => `<li>${li}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="guidance-section">
+        <h4>🏠 학부모 연계 가이드 (가정)</h4>
+        <ul>
+          ${profile.parent.map(li => `<li>${li}</li>`).join('')}
+        </ul>
+      </div>
+    </div>
+  `;
 }
 
 function exportStudentExcel(name) {
